@@ -9,10 +9,13 @@ wheels/
 # Virtual environments
 .venv
 
-# Auth — never commit your cookies
+# Auth — never commit your cookies or secrets
 cookie.txt
 cookie.json
 *.cookie
+.env
+.env.local
+bot_state.json
 
 # Tooling & test caches
 .pytest_cache/

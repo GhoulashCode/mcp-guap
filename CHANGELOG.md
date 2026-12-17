@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] - 2026-12-18
+
+### Added
+- **Personal Telegram Bot (`guap-bot`, `mcp_guap/bot/`)** powered by `aiogram 3`:
+  - Strict single-user access control (`AllowedUserMiddleware` via `TELEGRAM_ALLOWED_USER_ID`).
+  - Background push monitor (`monitor.py` + persistent `state.py`) detecting new `pro.guap.ru` tasks, report status/points changes, new announcements, new unread LMS teacher chats, and <24h deadline alerts without first-run spam.
+  - Scheduled daily evening digest (tomorrow's class schedule + urgent 3-day tasks & LMS events).
+  - Full inline keyboard UI and commands (`/dashboard`, `/schedule`, `/tomorrow`, `/week`, `/session`, `/tasks`, `/lms`, `/notices`, `/marks`, `/check`, `/clear`).
+  - Direct document-to-report submission flow from Telegram (send PDF/DOCX/ZIP -> pick task button -> uploads straight to `pro.guap.ru`).
+  - **Pluggable AI Chat engine (`ai_chat.py`)** supporting Gemini (OpenAI-compatible endpoint), OpenAI, OpenRouter, or local Ollama with multi-step GUAP tool calling across 18 read-only tools.
+  - Transparent SSO auto-relogin (`GuapSessionManager`) when cookies expire.
+- Added `.env.example` template and `bot` optional dependency group in `pyproject.toml`.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

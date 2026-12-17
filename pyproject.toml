@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-guap"
-version = "0.3.0"
+version = "0.4.0"
 description = "MCP server and CLI for GUAP personal cabinet (pro.guap.ru) and Moodle LMS (lms.guap.ru)"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -37,7 +37,11 @@ Issues = "https://github.com/GhoulashCode/mcp-guap/issues"
 Changelog = "https://github.com/GhoulashCode/mcp-guap/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
+bot = [
+    "aiogram>=3.15.0",
+]
 dev = [
+    "aiogram>=3.15.0",
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
     "ruff>=0.8.0",
@@ -46,6 +50,7 @@ dev = [
 [project.scripts]
 mcp-guap = "mcp_guap.server:main"
 guap = "mcp_guap.cli:main"
+guap-bot = "mcp_guap.bot.app:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

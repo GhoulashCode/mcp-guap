@@ -4,10 +4,10 @@
 
 **MCP-сервер и CLI для экосистемы ГУАП: [pro.guap.ru](https://pro.guap.ru) + СДО [lms.guap.ru](https://lms.guap.ru)**
 
-[![Version](https://img.shields.io/badge/version-0.3.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.4.0-blue)](CHANGELOG.md)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![MCP Tools](https://img.shields.io/badge/MCP_tools-30-6B46C1)](https://modelcontextprotocol.io/)
-[![Tests](https://img.shields.io/badge/tests-35%20passed-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-40%20passed-brightgreen)](tests/)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://docs.astral.sh/ruff/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -24,6 +24,7 @@
 - **Полное покрытие СДО `lms.guap.ru` (Moodle)** — курсы с прогрессом, разделы и активности (`quiz`, `assign`, `resource`, `forum`), календарь дедлайнов, общий и детальный журнал оценок, история попыток тестов, уведомления и чаты с преподавателями, скачивание файлов.
 - **Единый учебный дашборд (`get_study_dashboard`)** — одним вызовом параллельно собирает просроченные и горящие задания, тесты ЛМС, пары на сегодня/завтра, экзамены сессии, непрочитанные объявления и сообщения.
 - **Встроенный ридер методичек (`read_material`)** — скачивает файлы с `pro.guap.ru`, `lms.guap.ru`, Google Drive или локального диска и извлекает текст из `.pdf`, `.docx`, `.pptx`, `.html` и текстовых файлов.
+- **Личный Telegram-бот (`guap-bot`)** — push-уведомления (проверка отчётов, новые объявления, чаты ЛМС, напоминания о дедлайнах за 24 ч, вечерняя сводка в 20:00), inline-меню, загрузка отчётов файлом с телефона и **встроенный ИИ-чат** с вызовом инструментов ГУАП (Gemini / OpenAI / OpenRouter / Ollama).
 - **Совместимость с MCP SDK 1.x и 2.x** + автономный CLI (`guap`) с экспортом в `table`, `json` и `csv`.
 
 ---
@@ -238,6 +239,40 @@ guap skill [--path ./agents/skills]
 
 ---
 
+## Telegram-бот (`guap-bot`)
+
+Персональный Telegram-бот на `aiogram 3` со строгим доступом только по `TELEGRAM_ALLOWED_USER_ID`, фоновыми push-уведомлениями, авто-реавторизацией через SSO и встроенным ИИ-чатом с вызовами инструментов ГУАП.
+
+### Запуск
+
+1. Установите зависимости бота:
+   ```bash
+   pip install -e ".[bot]"
+   ```
+2. Скопируйте [.env.example](.env.example) в `.env` и заполните:
+   ```env
+   TELEGRAM_BOT_TOKEN=123456:your_token_from_BotFather
+   TELEGRAM_ALLOWED_USER_ID=123456789
+   GUAP_USERNAME=your@mail.ru
+   GUAP_PASSWORD=your_password
+
+   # Опционально — включает ИИ-чат в свободном тексте (Gemini / OpenAI / Ollama):
+   GEMINI_API_KEY=AIza...
+   ```
+3. Запустите бота:
+   ```bash
+   guap-bot
+   ```
+
+**Что умеет бот:**
+- **Push-мониторинг** (каждые 20 мин): проверка отчёта преподавателем (новый статус + баллы), новые объявления на `pro.guap.ru`, новые сообщения в чатах ЛМС, новые задания и предупреждения о дедлайнах менее чем за 24 часа.
+- **Вечерняя сводка** (по умолчанию в 20:00): расписание пар на завтра с аудиториями + горящие дела на 3 дня.
+- **Inline-меню и команды:** `/dashboard`, `/schedule`, `/tomorrow`, `/week`, `/session`, `/tasks`, `/lms`, `/notices`, `/marks`, `/check`, `/clear`.
+- **Загрузка отчёта с телефона:** отправьте PDF/DOCX/ZIP боту → выберите задание кнопкой → бот сам загрузит отчёт в `pro.guap.ru`.
+- **ИИ-чат:** просто напишите любой вопрос текстом — бот сам вызовет нужные инструменты (`get_schedule`, `list_tasks`, `read_material`, `lms_get_grades` и др.) и ответит по делу.
+
+---
+
 ## Структура проекта
 
 ```text
@@ -250,8 +285,10 @@ mcp-guap/
 │   ├── reader.py              # Извлечение текста из PDF / DOCX / PPTX / HTML / TXT
 │   ├── server.py              # MCP-сервер (30 инструментов, MCP SDK 1.x / 2.x)
 │   ├── cli.py                 # CLI (guap pro / lms / dashboard / read)
+│   ├── bot/                   # Личный Telegram-бот (aiogram 3 + пуши + ИИ-чат)
 │   └── skill/                 # Agent Skill (agentskills.io)
-├── tests/                     # 35 unit-тестов (pytest + httpx.MockTransport)
+├── tests/                     # 40 unit-тестов (pytest + httpx.MockTransport)
+├── .env.example
 ├── CHANGELOG.md
 ├── LICENSE
 └── pyproject.toml
