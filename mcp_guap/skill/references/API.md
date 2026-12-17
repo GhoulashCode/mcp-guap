@@ -1,88 +1,41 @@
-# GUAP API Technical Reference
+# GUAP Ecosystem Technical Reference (`pro.guap.ru` & `lms.guap.ru`)
 
-## Base URL
-```
-https://pro.guap.ru
-```
+## Domains & Shared SSO
 
-## Authentication
+Both portals share Keycloak OIDC single sign-on at `https://sso.guap.ru/realms/master/protocol/openid-connect/auth`:
+- **`pro.guap.ru`** (`client_id=prosuai`, callback `/oauth/callback`, PHP session cookie `PHPSESSID`).
+- **`lms.guap.ru`** (`client_id=lms4`, Moodle OAuth2 endpoint `/auth/oauth2/login.php?id=1`, Moodle session cookie `MoodleSessionLMS4` on `.guap.ru`).
 
-The API uses session-based authentication via cookies. After OAuth2 login through sso.guap.ru, the server sets session cookies that must be included in subsequent requests.
+Cookies are stored in a domain-aware JSON file in the user's config directory (`%APPDATA%\mcp-guap\cookie.json` on Windows, `~/.config/mcp-guap/cookie.json` on Linux/macOS; override via `GUAP_COOKIE_FILE`, or pass a raw cookie header via `GUAP_COOKIE`).
 
-**Required Cookie:**
-- PHP session cookies set after SSO authentication
+## `pro.guap.ru` Endpoints
 
-**Cookie Format:**
-```
-Cookie: PHPSESSID=xxx; other_cookies=...
-```
+| Endpoint | Purpose |
+|---|---|
+| `/inside/profile` & `/inside/profile/{id}` | Student and teacher profiles |
+| `/inside/student/groups` | Group roster & student order number |
+| `/inside/student/tasks/` & `/inside/student/tasks/{id}` | Paginated tasks (`perPage=100`) and task details + CSRF token |
+| `/inside/student/reports/{task_id}/store` | Report upload (`token`, `comment`, `file`) |
+| `/inside/student/reports` | Paginated submitted reports summary |
+| `/inside/student/materials` | Paginated learning materials |
+| `/inside/students/subjects/new` & `/inside/students/subjects/{id}` | Semesters, subject list, and multi-teacher subject details |
+| `/inside/students/classes/schedule/day/{YYYY-MM-DD}` | Daily class schedule |
+| `/inside/students/classes/schedule/week/{YYYY}/{ISO_WEEK}` | Weekly class schedule |
+| `/inside/session/schedule` | Exam session schedule |
+| `/inside/student/notice` | Paginated announcements with unread indicators |
+| `/inside/student/marks/new` | Student record-book marks |
+| `/inside/student/journal` | Attendance and score journals |
 
-## OAuth2 Flow
+## `lms.guap.ru` (Moodle) Endpoints
 
-1. User clicks "Login" on pro.guap.ru
-2. Redirect to `https://sso.guap.ru/realms/master/protocol/openid-connect/auth`
-3. User authenticates with GUAP credentials
-4. Redirect back to `https://pro.guap.ru/oauth/callback`
-5. Session cookies are set
-6. User is authenticated for pro.guap.ru
-
-## SSO Endpoints
-
-### Token Endpoint
-```
-POST https://sso.guap.ru:8443/realms/master/protocol/openid-connect/token
-```
-
-**Parameters:**
-- `client_id=prosuaiApi`
-- `grant_type=password`
-- `username` - GUAP login
-- `password` - GUAP password
-- `scope=openid email profile roles`
-
-**Note:** OAuth2 tokens from SSO are not directly accepted by pro.guap.ru. Session cookies are required.
-
-## HTML Structure
-
-The site uses server-rendered HTML with tables for data display. Key selectors:
-
-### Tasks Page (`/inside/student/tasks/`)
-- Table: `table` - contains all tasks
-- Rows: `tr` with `td` cells
-- Columns: Icon, Subject, #, Name, Status, Points, Type, Deadline, Updated, Teacher
-
-### Task Detail Page (`/inside/student/tasks/{id}`)
-- Title: `h3.page__title`
-- Metadata: `h5` tags with key-value pairs
-- Description: `h5` containing "Описание задания" followed by content
-- Materials: `h5` containing "Доп. материалы" with links
-- Reports: `h4` containing "Мои отчеты" followed by table
-
-### Materials Page (`/inside/student/materials`)
-- Table: `table` - contains materials
-- Pagination: `nav a[href*='page=']`
-
-### Profile Page (`/inside/profile`)
-- Name: `h3.text-center`
-- Info: `h5` tags with labels like "Группа:", "Номер студенческого билета:"
-
-## CSRF Protection
-
-Forms include CSRF tokens:
-- Input name: `token`
-- Found in: `#add-report-form` or forms with `action*="reports/{id}/store"`
-
-## File Upload
-
-**Endpoint:**
-```
-POST /inside/student/reports/{task_id}/store
-```
-
-**Form Data:**
-- `token` - CSRF token
-- `comment` - Optional comment
-- `file` - File content (multipart/form-data)
-
-**Allowed Extensions:**
-Per-task configuration. Common: `.pdf`, `.doc`, `.docx`, `.zip`
+- **AJAX JSON API:** `POST /lib/ajax/service.php?sesskey={sesskey}`
+  - `core_course_get_enrolled_courses_by_timeline_classification`
+  - `core_calendar_get_action_events_by_timesort`
+  - `message_popup_get_popup_notifications`
+  - `core_message_get_conversations`
+- **HTML Pages:**
+  - `/course/view.php?id={course_id}` — Course sections & activities
+  - `/grade/report/overview/index.php` & `/grade/report/user/index.php?id={course_id}` — Grades
+  - `/mod/quiz/view.php?id={cmid}` — Quiz info & attempts
+  - `/mod/assign/view.php?id={cmid}` — Assignment details & submission status
+  - `/mod/resource/view.php?id={cmid}` & `/pluginfile.php/...` — File downloads

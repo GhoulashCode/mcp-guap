@@ -1,149 +1,42 @@
-# GUAP CLI Command Reference
+# GUAP CLI Command Reference (v0.3.0)
 
-## guap pro auth
+## Authentication
 
-Authenticate with pro.guap.ru via browser automation.
+- `guap pro login [--username USER] [--no-lms]` — Fast headless SSO login via `sso.guap.ru` (authenticates both `pro.guap.ru` and `lms.guap.ru`). Reads `GUAP_USERNAME` / `GUAP_PASSWORD` env vars or prompts interactively.
+- `guap pro auth [--timeout SECONDS]` — Interactive browser login via Playwright (fallback for CAPTCHA / 2FA).
+- `guap pro check [--no-lms]` — Validate saved session cookies on `pro.guap.ru` and `lms.guap.ru`.
 
-**Usage:**
-```bash
-guap pro auth [--timeout SECONDS]
-```
+## Unified Dashboard & Document Reader
 
-**Options:**
-- `--timeout` - Authentication timeout in seconds (default: 120)
+- `guap dashboard [--days 7] [--no-lms] [--format table|json]` — Combined overview of overdue/upcoming `pro.guap.ru` tasks, LMS deadlines/events, today/tomorrow classes, exam session, unread notices, and LMS teacher chats.
+- `guap read <URL_or_path> [--max-chars 25000] [--dir PATH] [--format text|json]` — Extract text from `.pdf`, `.docx`, `.pptx`, `.html`, or plain-text files from a local path or remote URL (`pro.guap.ru`, `lms.guap.ru`, Google Drive, direct URL).
 
-**Description:**
-Opens a browser window and navigates to pro.guap.ru login page. User enters credentials manually. Upon successful login, session cookies are automatically saved to `cookie.json`.
+## `pro.guap.ru` Commands
 
-**Exit Codes:**
-- `0` - Authentication successful
-- `1` - Authentication failed or timeout
+- `guap pro tasks [--semester ID] [--subject ID] [--type 0..16] [--status 0..5] [--format table|json|csv]`
+- `guap pro task <ID> [--format table|json]`
+- `guap pro materials [--semester ID] [--subject ID] [--urls] [--format table|json|csv]`
+- `guap pro subjects [--semester ID] [--format table|json|csv]`
+- `guap pro semesters [--format table|json]`
+- `guap pro schedule [--date YYYY-MM-DD] [--week] [--format table|json]`
+- `guap pro session [--format table|json]`
+- `guap pro notices [--subject ID] [--unread] [--format table|json]`
+- `guap pro marks [--semester N] [--format table|json|csv]`
+- `guap pro journal [--semester ID] [--format table|json]`
+- `guap pro reports [--semester ID] [--subject ID] [--status 1|2|3] [--format table|json|csv]`
+- `guap pro profile [--format table|json]`
 
----
+## `lms.guap.ru` (Moodle LMS) Commands
 
-## guap pro check
+- `guap lms courses [--classification all|inprogress|future|past|favourites|hidden] [--format table|json|csv]`
+- `guap lms course <COURSE_ID> [--format table|json]`
+- `guap lms events [--limit 30] [--format table|json]`
+- `guap lms grades [COURSE_ID] [--format table|json]`
+- `guap lms quiz <CMID> [--format table|json]`
+- `guap lms assign <CMID> [--format table|json]`
+- `guap lms notifications [--limit 20] [--format table|json]`
+- `guap lms download <URL> [--dir PATH]`
 
-Check if current authentication is valid.
+## Skill Installation
 
-**Usage:**
-```bash
-guap pro check
-```
-
-**Description:**
-Validates saved cookies by attempting to access the user profile page.
-
-**Output:**
-- ✅ Authentication valid
-- ❌ Authentication invalid (with error details)
-
-**Exit Codes:**
-- `0` - Authentication valid
-- `1` - Authentication invalid or not found
-
----
-
-## guap pro tasks
-
-List student tasks with optional filters.
-
-**Usage:**
-```bash
-guap pro tasks [--semester ID] [--subject ID] [--type TYPE] [--status STATUS]
-```
-
-**Options:**
-- `--semester ID` - Filter by semester ID (e.g., 27 for 2025/2026 spring)
-- `--subject ID` - Filter by subject/discipline ID
-- `--type TYPE` - Filter by task type (1-16)
-  - 1: Course project (Курсовой проект)
-  - 2: Lab work (Лабораторная работа)
-  - 3: Essay (Реферат)
-  - 4: Control work (Контрольная работа)
-  - 5: Calculation-graphic work (Расчетно-графическая работа)
-  - 6: Calculation task (Расчетное задание)
-  - 7: Essay (Эссе)
-  - 8: Practice report (Отчет о практике)
-  - 9: Test work (Проверочная работа)
-  - 10: Individual foreign language task
-  - 11: Current testing (Текущее тестирование)
-  - 12: Scientific report (Научный доклад)
-  - 13: Scientific research report
-  - 14: Individual task (Индивидуальное задание)
-  - 15: Practical tasks (Практические задания)
-  - 16: Class work (Работа на занятии)
-- `--status STATUS` - Filter by status (0-5)
-  - 0: All
-  - 1: Without reports only
-  - 2: Pending review
-  - 3: Accepted only
-  - 4: Not accepted only
-  - 5: All except accepted
-
-**Output:**
-Table with columns: ID, Subject, Name, Status, Points, Deadline
-
----
-
-## guap pro task
-
-Get detailed information about a specific task.
-
-**Usage:**
-```bash
-guap pro task <ID>
-```
-
-**Arguments:**
-- `ID` - Task ID (numeric)
-
-**Output:**
-- Task name and ID
-- Subject and type
-- Teacher information
-- Maximum points
-- Deadline
-- Full description
-- Allowed file extensions
-- Extra materials with links
-- Submitted reports with status
-
----
-
-## guap pro materials
-
-List learning materials.
-
-**Usage:**
-```bash
-guap pro materials [--semester ID] [--subject ID] [--urls]
-```
-
-**Options:**
-- `--semester ID` - Filter by semester ID
-- `--subject ID` - Filter by subject ID
-- `--urls` - Include download URLs in output
-
-**Output:**
-Table with columns: Subject, Name, Teacher, Date Added
-
----
-
-## guap pro profile
-
-Display student profile information.
-
-**Usage:**
-```bash
-guap pro profile
-```
-
-**Output:**
-- Full name (ФИО)
-- Group
-- Student ID number
-- Institute/Faculty
-- Specialty
-- Study form
-- Education level
-- Status
+- `guap skill [--path DIR]` — Install the bundled Agent Skill into `agents/skills/guap/`.
