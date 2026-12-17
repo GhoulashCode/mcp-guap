@@ -51,6 +51,7 @@ dev = [
 mcp-guap = "mcp_guap.server:main"
 guap = "mcp_guap.cli:main"
 guap-bot = "mcp_guap.bot.app:main"
+guap-hub = "mcp_guap.bot.hub_api:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

@@ -8,6 +8,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from .. import dashboard as guap_dashboard
 from .. import guap_client as gc
@@ -274,17 +275,24 @@ async def run_monitor_loop(
     poll_interval_minutes: int,
     digest_hour: int,
     stop_event: asyncio.Event,
+    timezone_name: str = "Europe/Moscow",
 ) -> None:
     """Periodically poll pro.guap.ru & lms.guap.ru and push diffs + daily evening digest."""
     if poll_interval_minutes <= 0 and digest_hour < 0:
         logger.info("Background monitor and daily digest are disabled.")
         return
 
+    try:
+        tz = ZoneInfo(timezone_name)
+    except Exception:
+        tz = UTC
+
     sleep_seconds = max(60, poll_interval_minutes * 60) if poll_interval_minutes > 0 else 600
     logger.info(
-        "Starting monitor loop (poll=%sm, digest_hour=%s)",
+        "Starting monitor loop (poll=%sm, digest_hour=%s, tz=%s)",
         poll_interval_minutes,
         digest_hour,
+        timezone_name,
     )
 
     while not stop_event.is_set():
@@ -299,7 +307,7 @@ async def run_monitor_loop(
                     await send_html(msg)
 
             if digest_hour >= 0:
-                now_local = datetime.now()
+                now_local = datetime.now(tz=tz)
                 today_str = now_local.date().isoformat()
                 if now_local.hour >= digest_hour and state.last_digest_date != today_str:
                     digest_html = await build_evening_digest_text(session)

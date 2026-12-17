@@ -401,13 +401,14 @@ class AiChatEngine:
                     return content
 
                 # Append assistant tool-call turn and execute requested GUAP tools
-                working_messages.append(
-                    {
-                        "role": "assistant",
-                        "content": msg.get("content") or "",
-                        "tool_calls": tool_calls,
-                    }
-                )
+                assistant_turn: dict[str, Any] = {
+                    "role": "assistant",
+                    "content": msg.get("content") or "",
+                    "tool_calls": tool_calls,
+                }
+                if msg.get("reasoning_content") is not None:
+                    assistant_turn["reasoning_content"] = msg["reasoning_content"]
+                working_messages.append(assistant_turn)
 
                 for tc in tool_calls:
                     fn = tc.get("function") or {}
