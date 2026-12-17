@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-guap"
-version = "0.1.0"
+version = "0.3.0"
 description = "MCP server and CLI for GUAP university personal cabinet (pro.guap.ru)"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -14,6 +14,16 @@ dependencies = [
     "lxml>=6.0.2",
     "mcp>=1.26.0",
     "playwright>=1.40.0",
+    "pypdf>=5.0.0",
+    "python-docx>=1.1.0",
+    "python-pptx>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.8.0",
 ]
 
 [project.scripts]
@@ -26,3 +36,15 @@ include = ["mcp_guap*"]
 
 [tool.setuptools.package-data]
 mcp_guap = ["skill/**/*", "skill/**/**/*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

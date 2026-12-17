@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
-"""
-GUAP Skill Helper Script
-
-This script provides a programmatic interface for AI agents to interact
-with the GUAP university personal cabinet.
+"""GUAP Skill Helper Script — JSON API wrapper for AI agents.
 
 Usage:
     python scripts/guap_helper.py auth [--timeout 120]
     python scripts/guap_helper.py check
     python scripts/guap_helper.py tasks [--status 1] [--subject ID]
     python scripts/guap_helper.py task <id>
-    python scripts/guap_helper.py materials [--urls]
+    python scripts/guap_helper.py materials
     python scripts/guap_helper.py profile
 """
+
+from __future__ import annotations
 
 import argparse
 import asyncio
@@ -20,29 +18,42 @@ import json
 import sys
 from pathlib import Path
 
-# Add parent directory to path for imports
-sys.path.insert(0, str(Path(__file__).parent.parent))
-
 try:
-    import guap_client as gc
-    import auth as guap_auth
+    from mcp_guap import auth as guap_auth
+    from mcp_guap import guap_client as gc
 except ImportError:
-    print(json.dumps({"error": "Failed to import guap modules. Ensure mcp-guap is installed."}))
-    sys.exit(1)
+    # Support running directly from a source checkout without installing the package
+    repo_root = Path(__file__).resolve().parents[3]
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
+    try:
+        from mcp_guap import auth as guap_auth
+        from mcp_guap import guap_client as gc
+    except ImportError:
+        print(
+            json.dumps(
+                {
+                    "success": False,
+                    "error": "Failed to import mcp_guap. Ensure the mcp-guap package is installed.",
+                },
+                ensure_ascii=False,
+            )
+        )
+        sys.exit(1)
 
 
 def get_cookie() -> str:
-    """Get authentication cookie."""
-    cookie = guap_auth.get_saved_cookie()
+    """Resolve authentication cookie from env var or saved cookie file."""
+    cookie = guap_auth.resolve_cookie()
     if not cookie:
-        raise RuntimeError("Not authenticated. Run 'auth' first.")
+        raise RuntimeError("Not authenticated. Run 'auth' first or set GUAP_COOKIE.")
     return cookie
 
 
-def cmd_auth(args):
+def cmd_auth(args) -> int:
     """Authenticate via browser."""
     result = asyncio.run(guap_auth.authenticate_with_browser(timeout=args.timeout))
-    
+
     if result.get("success"):
         output = {
             "success": True,
@@ -55,26 +66,26 @@ def cmd_auth(args):
             "success": False,
             "error": result.get("error", "Unknown error"),
         }
-    
+
     print(json.dumps(output, ensure_ascii=False))
     return 0 if result.get("success") else 1
 
 
-def cmd_check(args):
+def cmd_check(args) -> int:
     """Check authentication status."""
     result = asyncio.run(guap_auth.check_auth())
-    
+
     output = {
         "valid": result.get("valid", False),
         "error": result.get("error") if not result.get("valid") else None,
         "details": result,
     }
-    
+
     print(json.dumps(output, ensure_ascii=False))
     return 0 if result.get("valid") else 1
 
 
-def cmd_tasks(args):
+def cmd_tasks(args) -> int:
     """List tasks."""
     try:
         cookie = get_cookie()
@@ -85,7 +96,7 @@ def cmd_tasks(args):
             task_type=args.type,
             show_status=args.status,
         )
-        
+
         output = {
             "success": True,
             "count": len(tasks),
@@ -105,23 +116,23 @@ def cmd_tasks(args):
                     "teacher_id": t.teacher_id,
                 }
                 for t in tasks
-            ]
+            ],
         }
-        
+
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0
-        
+
     except Exception as e:
         print(json.dumps({"success": False, "error": str(e)}, ensure_ascii=False))
         return 1
 
 
-def cmd_task(args):
+def cmd_task(args) -> int:
     """Get task details."""
     try:
         cookie = get_cookie()
         t = gc.get_task(cookie, int(args.id))
-        
+
         output = {
             "success": True,
             "task": {
@@ -141,23 +152,24 @@ def cmd_task(args):
                 "description": t.description,
                 "extra_materials": t.extra_materials,
                 "reports": t.reports,
-            }
+                "can_submit": bool(t.csrf_token),
+            },
         }
-        
+
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0
-        
+
     except Exception as e:
         print(json.dumps({"success": False, "error": str(e)}, ensure_ascii=False))
         return 1
 
 
-def cmd_materials(args):
+def cmd_materials(args) -> int:
     """List materials."""
     try:
         cookie = get_cookie()
         materials = gc.get_materials(cookie, semester=args.semester, subject=args.subject)
-        
+
         output = {
             "success": True,
             "count": len(materials),
@@ -174,23 +186,23 @@ def cmd_materials(args):
                     "is_external": bool(not m.download_url and m.external_url),
                 }
                 for m in materials
-            ]
+            ],
         }
-        
+
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0
-        
+
     except Exception as e:
         print(json.dumps({"success": False, "error": str(e)}, ensure_ascii=False))
         return 1
 
 
-def cmd_profile(args):
+def cmd_profile(args) -> int:
     """Get user profile."""
     try:
         cookie = get_cookie()
         p = gc.get_profile(cookie)
-        
+
         output = {
             "success": True,
             "profile": {
@@ -203,56 +215,47 @@ def cmd_profile(args):
                 "study_form": p.study_form,
                 "education_level": p.education_level,
                 "status": p.status,
-            }
+            },
         }
-        
+
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0
-        
+
     except Exception as e:
         print(json.dumps({"success": False, "error": str(e)}, ensure_ascii=False))
         return 1
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="GUAP Skill Helper - JSON API for AI agents"
-    )
+def main() -> int:
+    parser = argparse.ArgumentParser(description="GUAP Skill Helper - JSON API for AI agents")
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
-    
-    # Auth
+
     auth_parser = subparsers.add_parser("auth", help="Authenticate via browser")
     auth_parser.add_argument("--timeout", type=int, default=120, help="Timeout in seconds")
-    
-    # Check
+
     subparsers.add_parser("check", help="Check authentication status")
-    
-    # Tasks
+
     tasks_parser = subparsers.add_parser("tasks", help="List tasks")
     tasks_parser.add_argument("--semester", type=int, help="Filter by semester ID")
     tasks_parser.add_argument("--subject", type=int, help="Filter by subject ID")
     tasks_parser.add_argument("--type", type=int, help="Filter by task type (1-16)")
     tasks_parser.add_argument("--status", type=int, help="Filter by status (0-5)")
-    
-    # Task detail
+
     task_parser = subparsers.add_parser("task", help="Get task details")
     task_parser.add_argument("id", help="Task ID")
-    
-    # Materials
+
     materials_parser = subparsers.add_parser("materials", help="List materials")
     materials_parser.add_argument("--semester", type=int, help="Filter by semester ID")
     materials_parser.add_argument("--subject", type=int, help="Filter by subject ID")
-    
-    # Profile
+
     subparsers.add_parser("profile", help="Get user profile")
-    
+
     args = parser.parse_args()
-    
+
     if not args.command:
         parser.print_help()
         return 0
-    
-    # Route to appropriate command
+
     commands = {
         "auth": cmd_auth,
         "check": cmd_check,
@@ -261,12 +264,12 @@ def main():
         "materials": cmd_materials,
         "profile": cmd_profile,
     }
-    
+
     if args.command in commands:
         return commands[args.command](args)
-    else:
-        parser.print_help()
-        return 1
+
+    parser.print_help()
+    return 1
 
 
 if __name__ == "__main__":

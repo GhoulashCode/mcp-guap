@@ -9,8 +9,14 @@ wheels/
 # Virtual environments
 .venv
 
-# Auth — never commit your cookie
+# Auth — never commit your cookies
 cookie.txt
+cookie.json
+*.cookie
+
+# Tooling & test caches
+.pytest_cache/
+.ruff_cache/
 
 # IDE
 .claude/

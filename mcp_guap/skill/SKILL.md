@@ -1,106 +1,56 @@
 ---
 name: guap
-description: Access GUAP university personal cabinet (pro.guap.ru) to manage student tasks, materials, and reports. Use when the user needs to view assignments, deadlines, download learning materials, submit reports, or check their academic progress at GUAP university.
+description: Access GUAP university personal cabinet (pro.guap.ru) and Moodle LMS (lms.guap.ru) to manage student tasks, deadlines, schedules, notices, grades, courses, materials, and reports. Use when the user asks about GUAP assignments, LMS tests/courses, schedules, exams, or study materials.
 license: MIT
-compatibility: Requires Python 3.12+, httpx, beautifulsoup4, lxml, and playwright for browser authentication. Works with any Agent Skills compatible client.
+compatibility: Requires Python 3.12+, httpx, beautifulsoup4, lxml, pypdf, python-docx, python-pptx, and playwright for optional browser authentication.
 metadata:
-  author: ehlvg
-  version: "0.1.0"
-  repository: https://github.com/ehlvg/mcp-guap
+  author: GhoulashCode
+  version: "0.3.0"
+  repository: https://github.com/GhoulashCode/mcp-guap
 ---
 
-# GUAP Personal Cabinet Access
+# GUAP Personal Cabinet & LMS Access
 
-This skill provides access to the GUAP (Saint Petersburg State University of Aerospace Instrumentation) university personal cabinet at pro.guap.ru.
+This skill provides full access to both **pro.guap.ru** and **lms.guap.ru** (Moodle LMS) via shared SSO authentication.
 
-## Capabilities
+## Quick Start
 
-- **Task Management**: List, view, and filter student assignments
-- **Materials**: Access and download learning materials
-- **Reports**: Submit assignment reports
-- **Profile**: View student information
+1. Check session status: `guap pro check` (or MCP tool `check_auth_status`)
+2. If not authenticated, run `guap pro login` (headless SSO) or `guap pro auth` (browser login)
+3. Get an instant overview of everything urgent: `guap dashboard` (or MCP tool `get_study_dashboard`)
 
-## When to Use This Skill
+## Key Commands
 
-Activate this skill when the user:
-- Mentions GUAP, pro.guap.ru, or their student account
-- Asks about assignments, tasks, or deadlines
-- Wants to download learning materials
-- Needs to submit a report or check submission status
-- Asks about their academic progress or profile information
-
-## Authentication
-
-Before using any commands, ensure the user is authenticated:
-
-1. Check current auth status with `guap pro check`
-2. If not authenticated, run `guap pro auth` to open browser login
-3. The user will log in to pro.guap.ru in the browser window
-4. Cookies are saved automatically for subsequent requests
-
-## Available Commands
-
-### Authentication
+### Unified Dashboard & Document Reader
 ```bash
-guap pro auth          # Authenticate via browser (interactive)
-guap pro check         # Check if authentication is valid
+guap dashboard --days 7            # Unified pro.guap.ru + lms.guap.ru overview
+guap read <URL_or_local_path>      # Extract text from PDF/DOCX/PPTX/TXT
 ```
 
-### Task Management
+### pro.guap.ru
 ```bash
-guap pro tasks                    # List all tasks
-guap pro tasks --status 1         # Show only tasks without reports
-guap pro tasks --subject 123      # Filter by subject ID
-guap pro task 181395              # Get detailed task information
+guap pro tasks --status 1          # Tasks without reports
+guap pro task <ID>                 # Full task description and submitted reports
+guap pro subjects                  # Disciplines list with IDs
+guap pro semesters                 # Semesters list with IDs
+guap pro schedule --week           # Weekly class schedule
+guap pro session                   # Exam session schedule
+guap pro notices --unread          # Unread announcements
+guap pro marks                     # Record-book marks
+guap pro journal                   # Attendance and score journals
+guap pro reports                   # All submitted reports
+guap pro materials --urls          # Study materials with download URLs
+guap pro profile                   # Student profile
 ```
 
-**Task Status Codes:**
-- `0` - All tasks
-- `1` - Without reports (не сдано)
-- `2` - Pending review (ожидает проверки)
-- `3` - Accepted (принято)
-- `4` - Not accepted (не принято)
-- `5` - All except accepted
-
-### Materials
+### lms.guap.ru (Moodle LMS)
 ```bash
-guap pro materials                # List all materials
-guap pro materials --urls         # Include download URLs
-guap pro materials --subject 123  # Filter by subject
+guap lms courses                   # Enrolled Moodle courses with progress
+guap lms course <COURSE_ID>        # Sections and activities with cmid
+guap lms events                    # Upcoming LMS test/assignment deadlines
+guap lms grades [COURSE_ID]        # Overview or detailed course gradebook
+guap lms quiz <CMID>               # Quiz dates, rules, attempts, final grade
+guap lms assign <CMID>             # Assignment description, files, grade
+guap lms notifications             # LMS notifications and teacher messages
+guap lms download <URL>            # Download LMS resource/pluginfile
 ```
-
-### Profile
-```bash
-guap pro profile                  # Show student profile
-```
-
-## Common Workflows
-
-### Check Today's Tasks
-```bash
-guap pro check                    # Verify auth
-guap pro tasks --status 1         # Show incomplete tasks
-```
-
-### Submit a Report
-1. Get task details: `guap pro task <ID>`
-2. Check allowed file extensions in task details
-3. Ensure file exists locally
-4. Use MCP tool `submit_report` or manual upload via browser
-
-### Download Materials
-1. List materials: `guap pro materials --urls`
-2. Download using URLs with `download_material` tool or browser
-
-## Important Notes
-
-- Session cookies expire after several hours
-- Re-run `guap pro auth` when authentication expires
-- Task IDs and Subject IDs are numeric
-- File extensions for reports are restricted per task
-- Downloaded materials are saved to `~/Downloads/guap-materials/` by default
-
-## References
-
-- [Command Reference](references/COMMANDS.md) - Detailed command documentation
-- [API Notes](references/API.md) - Technical details about pro.guap.ru API
