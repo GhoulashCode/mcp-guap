@@ -33,10 +33,14 @@ SYSTEM_PROMPT_TEMPLATE = (
     "а также к поиску в интернете (web_search и fetch_webpage) для любых внешних вопросов "
     "(адреса корпусов, кабинеты деканатов на guap.ru, контакты, справка). "
     "Сегодняшняя дата: {today}. "
+    "Полезные официальные страницы ГУАП для fetch_webpage: "
+    "https://new.guap.ru/i01/contacts (Институт 1 — ИАП, аэрокосмических приборов и систем), "
+    "https://new.guap.ru/i02/contacts .. i09/contacts (другие институты), "
+    "https://new.guap.ru/contacts (общие контакты ГУАП). "
     "Отвечай по-русски, кратко, структурированно и по делу (формат удобный для чтения в Telegram). "
     "Если данных нет в ЛК ГУАП и вопрос про публичную информацию "
     "(например, кабинет деканата или адрес корпуса) — "
-    "сразу используй web_search / fetch_webpage, не заставляй пользователя переспрашивать."
+    "сразу используй fetch_webpage / web_search, не заставляй пользователя переспрашивать."
 )
 
 
@@ -62,19 +66,27 @@ def _is_safe_public_url(url: str) -> bool:
     return True
 
 
-async def web_search_async(query: str, max_results: int = 5) -> list[dict[str, str]]:
+async def web_search_async(query: str, max_results: int = 5) -> dict[str, Any]:
     """Search the web via DuckDuckGo HTML endpoint (no API key required)."""
     limit = max(1, min(max_results, 8))
     async with httpx.AsyncClient(
         follow_redirects=True,
-        timeout=15.0,
+        timeout=12.0,
         headers={"User-Agent": guap_auth.DEFAULT_USER_AGENT},
     ) as client:
         r = await client.post(
             "https://html.duckduckgo.com/html/",
             data={"q": query, "kl": "ru-ru"},
         )
-        r.raise_for_status()
+        if r.status_code != 200:
+            return {
+                "results": [],
+                "note": (
+                    f"Web search returned HTTP {r.status_code} (rate-limited for server IP). "
+                    "Do NOT retry web_search; use fetch_webpage directly on official pages "
+                    "(e.g. https://new.guap.ru/i01/contacts for Институт 1 ИАП)."
+                ),
+            }
 
     soup = BeautifulSoup(r.text, "lxml")
     results: list[dict[str, str]] = []
@@ -96,7 +108,12 @@ async def web_search_async(query: str, max_results: int = 5) -> list[dict[str, s
         results.append({"title": title, "url": href, "snippet": snippet})
         if len(results) >= limit:
             break
-    return results
+    if not results:
+        return {
+            "results": [],
+            "note": "No search results returned. Try fetch_webpage directly on the official URL.",
+        }
+    return {"results": results}
 
 
 async def fetch_webpage_async(url: str, max_chars: int = 6000) -> dict[str, Any]:
@@ -584,6 +601,22 @@ class AiChatEngine:
                         }
                     )
 
-        fallback = "Превышен лимит шагов вызова инструментов. Попробуй переформулировать запрос."
+            # Final synthesis call without tools so the user always gets a helpful answer
+            try:
+                final_r = await client.post(
+                    endpoint,
+                    headers=headers,
+                    json={"model": self.config.model, "messages": working_messages},
+                )
+                final_r.raise_for_status()
+                final_msg = ((final_r.json().get("choices") or [{}])[0]).get("message") or {}
+                final_content = (final_msg.get("content") or "").strip()
+                if final_content:
+                    history.append({"role": "assistant", "content": final_content})
+                    return final_content
+            except Exception:
+                pass
+
+        fallback = "Не удалось завершить ответ после нескольких шагов. Попробуй уточнить вопрос."
         history.append({"role": "assistant", "content": fallback})
         return fallback
