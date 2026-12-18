@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
+import re
+import socket
 from dataclasses import asdict, is_dataclass
 from datetime import date
 from typing import Any
+from urllib.parse import parse_qs, unquote, urlparse
 
 import httpx
+from bs4 import BeautifulSoup
 
+from .. import auth as guap_auth
 from .. import dashboard as guap_dashboard
 from .. import guap_client as gc
 from .. import lms_client as lms
@@ -23,13 +29,108 @@ MAX_TOOL_RESULT_CHARS = 12_000
 
 SYSTEM_PROMPT_TEMPLATE = (
     "Ты — персональный учебный ассистент студента ГУАП в Telegram. "
-    "У тебя есть доступ к инструментам личного кабинета pro.guap.ru и Moodle LMS lms.guap.ru. "
+    "У тебя есть доступ к инструментам личного кабинета pro.guap.ru, Moodle LMS lms.guap.ru, "
+    "а также к поиску в интернете (web_search и fetch_webpage) для любых внешних вопросов "
+    "(адреса корпусов, кабинеты деканатов на guap.ru, контакты, справка). "
     "Сегодняшняя дата: {today}. "
     "Отвечай по-русски, кратко, структурированно и по делу (формат удобный для чтения в Telegram). "
-    "Если пользователь спрашивает про свои задания, расписание, экзамены, оценки, объявления, "
-    "курсы ЛМС или содержание методичек — обязательно вызывай соответствующие инструменты, "
-    "не выдумывай данные."
+    "Если данных нет в ЛК ГУАП и вопрос про публичную информацию "
+    "(например, кабинет деканата или адрес корпуса) — "
+    "сразу используй web_search / fetch_webpage, не заставляй пользователя переспрашивать."
 )
+
+
+def _is_safe_public_url(url: str) -> bool:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
+        return False
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    for info in infos:
+        ip_str = info[4][0]
+        try:
+            ip = ipaddress.ip_address(ip_str)
+        except ValueError:
+            return False
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved:
+            return False
+    return True
+
+
+async def web_search_async(query: str, max_results: int = 5) -> list[dict[str, str]]:
+    """Search the web via DuckDuckGo HTML endpoint (no API key required)."""
+    limit = max(1, min(max_results, 8))
+    async with httpx.AsyncClient(
+        follow_redirects=True,
+        timeout=15.0,
+        headers={"User-Agent": guap_auth.DEFAULT_USER_AGENT},
+    ) as client:
+        r = await client.post(
+            "https://html.duckduckgo.com/html/",
+            data={"q": query, "kl": "ru-ru"},
+        )
+        r.raise_for_status()
+
+    soup = BeautifulSoup(r.text, "lxml")
+    results: list[dict[str, str]] = []
+    for block in soup.select(".result"):
+        link = block.select_one("a.result__a")
+        if not link:
+            continue
+        raw_href = (link.get("href") or "").strip()
+        if "uddg=" in raw_href:
+            qs = parse_qs(urlparse(raw_href).query)
+            href = unquote(qs.get("uddg", [raw_href])[0])
+        else:
+            href = raw_href
+        if not href.startswith(("http://", "https://")):
+            continue
+        title = re.sub(r"\s+", " ", link.get_text(" ", strip=True)).strip()
+        snip_el = block.select_one(".result__snippet")
+        snippet = re.sub(r"\s+", " ", snip_el.get_text(" ", strip=True)).strip() if snip_el else ""
+        results.append({"title": title, "url": href, "snippet": snippet})
+        if len(results) >= limit:
+            break
+    return results
+
+
+async def fetch_webpage_async(url: str, max_chars: int = 6000) -> dict[str, Any]:
+    """Fetch a public webpage and extract clean readable text."""
+    url = url.strip()
+    if not _is_safe_public_url(url):
+        raise ValueError(f"URL is not allowed or not a public HTTP(S) address: {url}")
+
+    async with httpx.AsyncClient(
+        follow_redirects=True,
+        timeout=15.0,
+        headers={"User-Agent": guap_auth.DEFAULT_USER_AGENT},
+    ) as client:
+        r = await client.get(url)
+        r.raise_for_status()
+        final_url = str(r.url)
+        if not _is_safe_public_url(final_url):
+            raise ValueError(f"Redirected to non-public address: {final_url}")
+        ct = r.headers.get("content-type", "").lower()
+        if "text/html" not in ct and "text/plain" not in ct:
+            raise ValueError(f"Unsupported content-type for webpage fetch: {ct}")
+
+    soup = BeautifulSoup(r.text, "lxml")
+    for tag in soup(["script", "style", "noscript", "svg", "nav", "footer"]):
+        tag.decompose()
+    lines = [re.sub(r"\s+", " ", line).strip() for line in soup.get_text("\n").split("\n")]
+    clean = "\n".join(line for line in lines if line)
+    cap = max(500, min(max_chars, 12_000))
+    return {
+        "url": final_url,
+        "title": soup.title.get_text(" ", strip=True) if soup.title else "",
+        "text": clean[:cap],
+        "truncated": len(clean) > cap,
+    }
 
 
 def _to_jsonable(obj: Any) -> Any:
@@ -257,6 +358,41 @@ def _tool_schemas() -> list[dict[str, Any]]:
                 },
             },
         },
+        {
+            "type": "function",
+            "function": {
+                "name": "web_search",
+                "description": (
+                    "Search the internet (DuckDuckGo) for public info like GUAP dean's office room/address "
+                    "(e.g. 'ГУАП деканат ИАП кабинет адрес'), campus contacts, or study references."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string"},
+                        "max_results": {"type": "integer", "default": 5},
+                    },
+                    "required": ["query"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "fetch_webpage",
+                "description": (
+                    "Fetch a public webpage (e.g. guap.ru page from web_search) and extract its text."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "url": {"type": "string"},
+                        "max_chars": {"type": "integer", "default": 6000},
+                    },
+                    "required": ["url"],
+                },
+            },
+        },
     ]
 
 
@@ -348,6 +484,10 @@ class AiChatEngine:
             return await s.call_pro(
                 lambda ck: guap_reader.read_material_async(url, cookie=ck, max_chars=max_chars)
             )
+        if name == "web_search":
+            return await web_search_async(str(args["query"]), max_results=int(args.get("max_results", 5)))
+        if name == "fetch_webpage":
+            return await fetch_webpage_async(str(args["url"]), max_chars=int(args.get("max_chars", 6000)))
 
         raise ValueError(f"Unknown tool: {name}")
 
@@ -380,7 +520,7 @@ class AiChatEngine:
             "Content-Type": "application/json",
         }
 
-        async with httpx.AsyncClient(timeout=60.0, transport=self._transport) as client:
+        async with httpx.AsyncClient(timeout=35.0, transport=self._transport) as client:
             for _ in range(self.config.max_tool_rounds):
                 payload = {
                     "model": self.config.model,
@@ -388,8 +528,14 @@ class AiChatEngine:
                     "tools": tools,
                     "tool_choice": "auto",
                 }
-                r = await client.post(endpoint, headers=headers, json=payload)
-                r.raise_for_status()
+                try:
+                    r = await client.post(endpoint, headers=headers, json=payload)
+                    r.raise_for_status()
+                except httpx.TimeoutException:
+                    return (
+                        "⏳ Модель ИИ отвечала слишком долго (таймаут). "
+                        "Попробуй повторить запрос или сократить вопрос."
+                    )
                 body = r.json()
                 choice = (body.get("choices") or [{}])[0]
                 msg = choice.get("message") or {}

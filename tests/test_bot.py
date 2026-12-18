@@ -12,7 +12,7 @@ from mcp_guap import guap_client as gc
 from mcp_guap import lms_client as lms
 from mcp_guap.bot.ai_chat import AiChatEngine
 from mcp_guap.bot.config import GEMINI_OPENAI_BASE_URL, AiConfig, load_bot_config, load_dotenv_file
-from mcp_guap.bot.formatters import chunk_text, esc
+from mcp_guap.bot.formatters import chunk_text, esc, markdown_to_telegram_html
 from mcp_guap.bot.handlers import AllowedUserMiddleware
 from mcp_guap.bot.monitor import MonitorSnapshot, compute_updates
 from mcp_guap.bot.session import GuapSessionManager
@@ -248,8 +248,12 @@ async def test_allowed_user_middleware_and_chunking():
     assert res_ok == "ALLOWED"
     assert called is True
 
-    # Chunking and HTML escaping
+    # Chunking, Markdown-to-HTML, and HTML escaping
     assert esc("<b>&</b>") == "&lt;b&gt;&amp;&lt;/b&gt;"
+    rendered = markdown_to_telegram_html("**ИАП ГУАП** — ауд. `24-06` и [сайт](https://guap.ru)")
+    assert "<b>ИАП ГУАП</b>" in rendered
+    assert "<code>24-06</code>" in rendered
+    assert '<a href="https://guap.ru">сайт</a>' in rendered
     big = "\n".join(f"Line {i} " + ("x" * 50) for i in range(100))
     chunks = chunk_text(big, limit=500)
     assert len(chunks) > 1

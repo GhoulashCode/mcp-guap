@@ -29,6 +29,7 @@ from .formatters import (
     format_schedule,
     format_session_exams,
     format_tasks,
+    markdown_to_telegram_html,
 )
 from .monitor import compute_updates, fetch_snapshot, run_monitor_loop
 from .session import GuapSessionManager
@@ -187,7 +188,16 @@ def create_hub_app(
             if not text:
                 return web.json_response({"ok": False, "error": "Empty message"}, status=400)
             reply = await ai.reply(chat_id, text)
-            return web.json_response({"ok": True, "text": reply, "chunks": chunk_text(reply)})
+            html_reply = markdown_to_telegram_html(reply)
+            return web.json_response(
+                {
+                    "ok": True,
+                    "text": reply,
+                    "html": html_reply,
+                    "chunks": chunk_text(reply),
+                    "html_chunks": chunk_text(html_reply),
+                }
+            )
         except Exception as exc:
             logger.exception("Hub /chat failed: %s", exc)
             return web.json_response({"ok": False, "error": str(exc)}, status=500)

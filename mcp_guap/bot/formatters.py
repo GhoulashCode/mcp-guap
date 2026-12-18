@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from typing import Any
 
 from .. import guap_client as gc
@@ -13,6 +14,48 @@ TELEGRAM_MAX_LEN = 4000  # Leave safety margin under Telegram's 4096-char limit
 
 def esc(val: object) -> str:
     return html.escape(str(val or ""))
+
+
+def markdown_to_telegram_html(text: str) -> str:
+    """Convert common LLM Markdown (**bold**, `code`, ```blocks```, [links](url)) to safe Telegram HTML."""
+    code_blocks: list[str] = []
+
+    def _save_fenced(m: re.Match[str]) -> str:
+        code = html.escape(m.group(2).strip("\n"))
+        idx = len(code_blocks)
+        code_blocks.append(f"<pre><code>{code}</code></pre>")
+        return f"\x00CB{idx}\x00"
+
+    def _save_inline(m: re.Match[str]) -> str:
+        code = html.escape(m.group(1))
+        idx = len(code_blocks)
+        code_blocks.append(f"<code>{code}</code>")
+        return f"\x00CB{idx}\x00"
+
+    s = re.sub(r"```([a-zA-Z0-9_-]*)\n?(.*?)```", _save_fenced, text, flags=re.DOTALL)
+    s = re.sub(r"`([^`\n]+)`", _save_inline, s)
+
+    # Escape raw HTML before inserting safe formatting tags
+    s = html.escape(s)
+
+    # Markdown headings -> bold line
+    s = re.sub(r"(?m)^#{1,6}\s+(.+)$", r"<b>\1</b>", s)
+    # Links [label](https://...)
+    s = re.sub(
+        r"\[([^\]]+)\]\((https?://[^\s)]+)\)",
+        lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>',
+        s,
+    )
+    # Bold **text** and __text__
+    s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s, flags=re.DOTALL)
+    s = re.sub(r"__(.+?)__", r"<b>\1</b>", s, flags=re.DOTALL)
+    # Italic *text* (avoid bullet lists at start of line)
+    s = re.sub(r"(?<!\*)\*([^*\n]+?)\*(?!\*)", r"<i>\1</i>", s)
+
+    for idx, block in enumerate(code_blocks):
+        s = s.replace(f"\x00CB{idx}\x00", block)
+
+    return s
 
 
 def chunk_text(text: str, limit: int = TELEGRAM_MAX_LEN) -> list[str]:
